@@ -418,19 +418,36 @@ let rmData = [];
 let pmData = [];
 let bpData = [];
 
+// Handle redirect response on page load
+window.addEventListener('DOMContentLoaded', async () => {
+  await msalInstance.initialize();
+  try {
+    const result = await msalInstance.handleRedirectPromise();
+    if (result && result.account) {
+      currentUser = result.account;
+      await initApp();
+    } else {
+      // Check if already signed in
+      const accounts = msalInstance.getAllAccounts();
+      if (accounts.length > 0) {
+        currentUser = accounts[0];
+        await initApp();
+      }
+    }
+  } catch(e) {
+    showToast('Auth error: ' + (e.message || e.errorCode), 'error');
+  }
+});
+
 // ══════════════════════════════════════════════
 // AUTH
 // ══════════════════════════════════════════════
 async function signIn() {
   try {
-    await msalInstance.initialize();
-    // Use loginPopup with prompt=consent to force user consent screen
-    const result = await msalInstance.loginPopup({
+    await msalInstance.loginRedirect({
       scopes: SCOPES,
       prompt: 'select_account'
     });
-    currentUser = result.account;
-    await initApp();
   } catch(e) {
     if (e.errorCode === 'user_cancelled') return;
     showToast('Sign in error: ' + (e.message || e.errorCode), 'error');
@@ -438,7 +455,7 @@ async function signIn() {
 }
 
 function signOut() {
-  msalInstance.logoutPopup({ account: currentUser });
+  msalInstance.logoutRedirect({ account: currentUser });
 }
 
 async function getToken() {
@@ -449,12 +466,11 @@ async function getToken() {
     });
     return result.accessToken;
   } catch(e) {
-    // Silent failed — try interactive
-    const result = await msalInstance.acquireTokenPopup({
+    // Silent failed — try redirect
+    await msalInstance.acquireTokenRedirect({
       scopes: SCOPES,
       account: currentUser
     });
-    return result.accessToken;
   }
 }
 
